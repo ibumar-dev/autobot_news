@@ -1,0 +1,23 @@
+name: Daily Forex Update
+
+on:
+  schedule:
+    - cron: "30 6 * * 1-5"      # 06:30 UTC = 07:30 Lagos time, Monday to Friday
+  workflow_dispatch:             # lets you press "Run workflow" to test it
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Build report and send to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TIMEZONE: Africa/Lagos
+        run: python ffa_bot.py
