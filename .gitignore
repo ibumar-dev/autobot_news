@@ -1,0 +1,8 @@
+.env
+reports/
+last_run.txt
+last_error.txt
+last_report.txt
+.ffa_cache/
+__pycache__/
+schedule_log.txt
