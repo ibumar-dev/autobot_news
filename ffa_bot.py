@@ -653,7 +653,8 @@ def safe_haven_block(data: dict, strength: dict | None, geo: int) -> list[str] |
     havens = {"Gold": gold, "Silver": silver, "JPY": jpy, "CHF": chf}
     havens = {k: v for k, v in havens.items() if v is not None}
     if len(havens) < 2 or not risk_vals:
-        return None
+        return ["🛡️ SAFE-HAVEN WATCH (5-day)",
+                "Level unconfirmed - not enough price data today to judge safe-haven flows."]
     h_avg = sum(havens.values()) / len(havens)
     r_avg = sum(risk_vals) / len(risk_vals)
     gap = h_avg - r_avg
@@ -665,9 +666,13 @@ def safe_haven_block(data: dict, strength: dict | None, geo: int) -> list[str] |
         mood = "MIXED ⚖️ (no clear flight to safety)"
     icon = {"Gold": "💎", "Silver": "🥈", "JPY": "🇯🇵", "CHF": "🇨🇭"}
     lead = max(havens, key=havens.get)
+    def haven_bias(v: float) -> str:
+        return "BULLISH 📈" if v > 0.3 else ("BEARISH 📉" if v < -0.3 else "NEUTRAL ➖")
     lines = ["🛡️ SAFE-HAVEN WATCH (5-day)", f"Market mood: {mood}"]
     for name, v in sorted(havens.items(), key=lambda kv: -kv[1]):
-        lines.append(f"{icon[name]} {name} {v:+.2f}%" + ("  ← leading haven" if name == lead else ""))
+        lines.append(f"{icon[name]} {name} — {haven_bias(v)}  ({v:+.2f}%)"
+                     + ("  ← leading haven" if name == lead else ""))
+    lines.append(f"Overall safe-haven bias — {haven_bias(h_avg)}")
     lines.append(f"Havens avg {h_avg:+.2f}% vs risk currencies (AUD/NZD/CAD) {r_avg:+.2f}%")
     return lines
 
