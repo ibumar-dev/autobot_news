@@ -122,6 +122,16 @@ CROSSES = ["EURGBP", "EURJPY", "EURCHF", "EURCAD", "EURAUD", "EURNZD",
            "AUDJPY", "AUDCAD", "AUDCHF", "AUDNZD",
            "CADJPY", "CADCHF", "CHFJPY", "NZDJPY", "NZDCAD", "NZDCHF"]
 
+# Stock indices: key -> (label, flag, yahoo ticker, stooq symbol, rounding step)
+INDICES = {
+    "US30":   ("US30 (Dow)",        "🇺🇸", "^DJI",   "^dji", 10),
+    "US500":  ("US500 (S&P 500)",   "🇺🇸", "^GSPC",  "^spx", 5),
+    "NAS100": ("NAS100 (Nasdaq)",   "🇺🇸", "^NDX",   "^ndx", 10),
+    "GER40":  ("GER40 (DAX)",       "🇩🇪", "^GDAXI", "^dax", 10),
+    "UK100":  ("UK100 (FTSE 100)",  "🇬🇧", "^FTSE",  "^ukx", 5),
+}
+EXTRA_DEFAULT = ["XAUUSD", "BRENT", "BTCUSD", *INDICES]
+
 ALL28 = MAJORS + CROSSES   # every pair among the 8 major currencies; drives the strength meter
 
 # --------------------------------------------------------------------------- #
@@ -137,6 +147,10 @@ def make_spec(key: str) -> dict:
     if key == "XAGUSD":
         return {"key": key, "kind": "metal2", "label": "XAG/USD", "flag": "🥈",
                 "yahoo": ["XAGUSD=X", "SI=F"], "stooq": "xagusd", "dp": 2}
+    if key in INDICES:
+        lab, flag, yh, sq, step = INDICES[key]
+        return {"key": key, "kind": "stock_index", "label": lab, "flag": flag,
+                "yahoo": [yh], "stooq": sq, "dp": 0, "step": step}
     if key == "BTCUSD":
         return {"key": key, "kind": "crypto", "label": "BTC/USD", "flag": "₿",
                 "yahoo": ["BTC-USD"], "stooq": "btcusd", "dp": 0}
@@ -155,11 +169,11 @@ def make_spec(key: str) -> dict:
 def resolve_pairs(arg: str) -> list[str]:
     arg = (arg or "default").strip().lower()
     if arg == "default":
-        return MAJORS + ["XAUUSD", "BRENT", "BTCUSD"]
+        return MAJORS + EXTRA_DEFAULT
     if arg == "majors":
         return MAJORS
     if arg == "all":
-        return MAJORS + CROSSES + ["XAUUSD", "BRENT", "BTCUSD"]
+        return MAJORS + CROSSES + EXTRA_DEFAULT
     return [p.strip().upper().replace("/", "") for p in arg.split(",") if p.strip()]
 
 
@@ -216,7 +230,8 @@ def demo_history(key: str):
     if len(key) == 6 and key[:3] in usd_val and key[3:] in usd_val:
         base = usd_val[key[:3]] / usd_val[key[3:]]
     else:
-        base = {"XAUUSD": 4185, "XAGUSD": 60.7, "BRENT": 105.5, "DXY": 102.5, "BTCUSD": 95000}.get(key, 1.0)
+        base = {"XAUUSD": 4185, "XAGUSD": 60.7, "BRENT": 105.5, "DXY": 102.5, "BTCUSD": 95000,
+                "US30": 47000, "US500": 6800, "NAS100": 25000, "GER40": 24000, "UK100": 9700}.get(key, 1.0)
     rng = np.random.default_rng(zlib.crc32(key.encode()))
     drift = {"EURUSD": -0.0004, "GBPUSD": -0.0003, "USDJPY": 0.0004, "DXY": 0.0004}.get(key, 0.0002)
     n = 520
@@ -582,6 +597,19 @@ def btc_comment(a: dict, usd_dir: str) -> str:
     return f"{first} {usd_part}"
 
 
+def index_comment(spec: dict, a: dict, th: dict, d: str = "NEUTRAL") -> str:
+    step = spec["step"]
+    p = int(round(a["price"] / step) * step)
+    pos = "above" if a["above20"] else "below"
+    name = spec["label"].split(" (")[0]
+    first = f"{name} is around {p:,}. Price is {pos} its 20-day average ({a['chg5']:+.1f}% over 5 days)."
+    if th["geo"] >= 3:
+        if d == "BULLISH":
+            return f"{first} Buyers are holding up despite geopolitical tension."
+        return f"{first} Geopolitical tension is a headwind for risk appetite."
+    return first
+
+
 def commodity_direction(a: dict, usd_dir: str | None = None, inverse_usd: bool = False) -> str:
     """VOLATILE when trend is weak, volatility is elevated, or the trend fights the USD driver."""
     if a["vol_ratio"] >= 1.2 or abs(a["score"]) < 3:
@@ -727,6 +755,9 @@ def build_report(keys: list[str], demo=False, verify=False, extra_path="extra_ev
         if spec["kind"] == "metal":
             d = commodity_direction(a, usd_dir, inverse_usd=True)
             sections.append((spec["flag"], spec["label"], bias_label(d), gold_comment(a, usd_dir, th)))
+        elif spec["kind"] == "stock_index":
+            d = commodity_direction(a)
+            sections.append((spec["flag"], spec["label"], bias_label(d), index_comment(spec, a, th, d)))
         elif spec["kind"] == "crypto":
             d = commodity_direction(a)
             sections.append((spec["flag"], spec["label"], bias_label(d), btc_comment(a, usd_dir)))
@@ -1000,7 +1031,7 @@ def daemon(args):
 def main():
     ap = argparse.ArgumentParser(description="Forex Fundamental Analysis robot")
     ap.add_argument("--pairs", default="default",
-                    help="default | majors | all | comma list e.g. EURUSD,GBPJPY,XAUUSD,BRENT,BTCUSD")
+                    help="default | majors | all | comma list e.g. EURUSD,GBPJPY,XAUUSD,BRENT,BTCUSD,US500,NAS100")
     ap.add_argument("--setup", action="store_true", help="connect Telegram (one-time guided setup)")
     ap.add_argument("--doctor", action="store_true", help="self-test: checks packages, token, chat and sends a test message")
     ap.add_argument("--telegram", action="store_true", help="send to Telegram (automatic once --setup is done)")
