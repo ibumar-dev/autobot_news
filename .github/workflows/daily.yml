@@ -2,8 +2,9 @@ name: Daily Forex Update
 
 on:
   schedule:
-     - cron: "45 0 * * 1-5"      # 00:45 UTC = 01:45 Lagos, Mon-Fri
-  workflow_dispatch:             # lets you press "Run workflow" to test it
+    - cron: "45 0 * * 1-5"      # 01:45 Lagos, aims for about 02:00
+    - cron: "45 2 * * 1-5"      # 03:45 Lagos, aims for about 04:00
+  workflow_dispatch:
 
 jobs:
   report:
