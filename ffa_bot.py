@@ -137,6 +137,9 @@ def make_spec(key: str) -> dict:
     if key == "XAGUSD":
         return {"key": key, "kind": "metal2", "label": "XAG/USD", "flag": "🥈",
                 "yahoo": ["XAGUSD=X", "SI=F"], "stooq": "xagusd", "dp": 2}
+    if key == "BTCUSD":
+        return {"key": key, "kind": "crypto", "label": "BTC/USD", "flag": "₿",
+                "yahoo": ["BTC-USD"], "stooq": "btcusd", "dp": 0}
     if key == "BRENT":
         return {"key": key, "kind": "energy", "label": "OIL", "flag": "🛢️",
                 "yahoo": ["BZ=F"], "stooq": None, "dp": 0}
@@ -152,11 +155,11 @@ def make_spec(key: str) -> dict:
 def resolve_pairs(arg: str) -> list[str]:
     arg = (arg or "default").strip().lower()
     if arg == "default":
-        return MAJORS + ["XAUUSD", "BRENT"]
+        return MAJORS + ["XAUUSD", "BRENT", "BTCUSD"]
     if arg == "majors":
         return MAJORS
     if arg == "all":
-        return MAJORS + CROSSES + ["XAUUSD", "BRENT"]
+        return MAJORS + CROSSES + ["XAUUSD", "BRENT", "BTCUSD"]
     return [p.strip().upper().replace("/", "") for p in arg.split(",") if p.strip()]
 
 
@@ -213,7 +216,7 @@ def demo_history(key: str):
     if len(key) == 6 and key[:3] in usd_val and key[3:] in usd_val:
         base = usd_val[key[:3]] / usd_val[key[3:]]
     else:
-        base = {"XAUUSD": 4185, "XAGUSD": 60.7, "BRENT": 105.5, "DXY": 102.5}.get(key, 1.0)
+        base = {"XAUUSD": 4185, "XAGUSD": 60.7, "BRENT": 105.5, "DXY": 102.5, "BTCUSD": 95000}.get(key, 1.0)
     rng = np.random.default_rng(zlib.crc32(key.encode()))
     drift = {"EURUSD": -0.0004, "GBPUSD": -0.0003, "USDJPY": 0.0004, "DXY": 0.0004}.get(key, 0.0002)
     n = 520
@@ -570,6 +573,15 @@ def oil_comment(a: dict, th: dict) -> str:
     return f"{first} Price is {a['chg5']:+.1f}% over 5 days with no dominant headline driver."
 
 
+def btc_comment(a: dict, usd_dir: str) -> str:
+    p = int(round(a["price"] / 100.0) * 100)
+    pos = "above" if a["above20"] else "below"
+    first = f"Bitcoin is around ${p:,}. Price is {pos} its 20-day average ({a['chg5']:+.1f}% over 5 days)."
+    usd_part = {"BULLISH": "A stronger dollar adds pressure on risk assets.",
+                "BEARISH": "A weaker dollar supports risk appetite."}.get(usd_dir, "The dollar is a neutral factor.")
+    return f"{first} {usd_part}"
+
+
 def commodity_direction(a: dict, usd_dir: str | None = None, inverse_usd: bool = False) -> str:
     """VOLATILE when trend is weak, volatility is elevated, or the trend fights the USD driver."""
     if a["vol_ratio"] >= 1.2 or abs(a["score"]) < 3:
@@ -715,6 +727,9 @@ def build_report(keys: list[str], demo=False, verify=False, extra_path="extra_ev
         if spec["kind"] == "metal":
             d = commodity_direction(a, usd_dir, inverse_usd=True)
             sections.append((spec["flag"], spec["label"], bias_label(d), gold_comment(a, usd_dir, th)))
+        elif spec["kind"] == "crypto":
+            d = commodity_direction(a)
+            sections.append((spec["flag"], spec["label"], bias_label(d), btc_comment(a, usd_dir)))
         elif spec["kind"] == "energy":
             d = commodity_direction(a)
             sections.append((spec["flag"], spec["label"], bias_label(d), oil_comment(a, th)))
@@ -985,7 +1000,7 @@ def daemon(args):
 def main():
     ap = argparse.ArgumentParser(description="Forex Fundamental Analysis robot")
     ap.add_argument("--pairs", default="default",
-                    help="default | majors | all | comma list e.g. EURUSD,GBPJPY,XAUUSD,BRENT")
+                    help="default | majors | all | comma list e.g. EURUSD,GBPJPY,XAUUSD,BRENT,BTCUSD")
     ap.add_argument("--setup", action="store_true", help="connect Telegram (one-time guided setup)")
     ap.add_argument("--doctor", action="store_true", help="self-test: checks packages, token, chat and sends a test message")
     ap.add_argument("--telegram", action="store_true", help="send to Telegram (automatic once --setup is done)")
